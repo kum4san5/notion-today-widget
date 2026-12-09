@@ -1,13 +1,13 @@
 # notion-today-widget（今日の3つ）— 開発コンテキスト
 
-> 2026-12-09｜フォーク済み。ビルド→署名付きAPKのRelease配布までを作る段階。見た目は未着手。
+> 2026-12-09｜フォーク済み。ビルド→署名付きAPKのRelease配布まで完了。見た目は未着手。
 
 ## 再開メモ（上書き更新・30行以内）
 - 目的：Notion「今日の3つ」をAndroidホーム画面に出し、端末だけで完了にできる。今回は「ビルドが通り、APKをダウンロードできる」まで。
-- 現在地：IsaacLP/notion-tasks-widget（MIT）をフォークして改名。署名設定・Actionsワークフロー・AGENTS.md/CLAUDE.md・クラウド用フックを追加（feature-initial-setup）。
-- 決定と承認範囲：このリポジトリのpushは承認済み。署名鍵の作成と `gh secret set` は実行前に確認する。Notionトークンは扱わない（アプリ設定で端末に入力）。
-- 検証：未実行（このPCにJDK/SDKなし。Actionsで検証）。
-- 次の行動：①鍵作成・Secrets登録の承認 → ②main反映でActions実行 → ③Release URLの確認 → ④見た目（D案）は別依頼。
+- 現在地：フォーク・署名設定・Actions・AGENTS/CLAUDE/フックを main に反映済み。Actions成功（2026-12-09）、Releases `latest` にAPK公開。署名鍵はPC（リポジトリ外）に作成、Secrets登録済み（有効期限2056年）。
+- 決定と承認範囲：pushは承認済み。鍵の変更は要承認。Notionトークンは扱わない（アプリ設定で端末に入力）。
+- 検証：Actions成功・APK(約4.4MB)の配信は確認。署名の検証と実機インストール・上書き更新は未確認。
+- 次の行動：①実機で導入し上書き更新を確認 ②Notion DB「今日の3つ」の接続確認 ③見た目（D案）は別依頼。
 - 阻害要因：なし。
 - 参照：[AGENTS.md](AGENTS.md)／[build.yml](.github/workflows/build.yml)／元：https://github.com/IsaacLP/notion-tasks-widget
 
