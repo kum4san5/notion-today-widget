@@ -19,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.notionwidget.data.DiagLog
 import com.notionwidget.data.NotionApi
 import com.notionwidget.data.PropertyInfo
 import com.notionwidget.data.RefreshWorker
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
         layout.addView(ConnectionSection())
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(content)
+        layout.addView(DiagnosticsSection())
         if (repo.config.token.isNotBlank() && repo.config.databaseId.isNotBlank()) loadContent()
 
         val scroll = ScrollView(this).apply { addView(layout) }
@@ -128,6 +130,26 @@ class MainActivity : Activity() {
                 updateStatus()
                 loadContent(refresh = true)
             }
+        })
+        return section
+    }
+
+    /** Copies the diagnostic log (no tokens) so it can be pasted into a bug report. */
+    @Suppress("FunctionName")
+    private fun DiagnosticsSection(): LinearLayout {
+        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        section.addView(header("Diagnostic log"))
+        section.addView(Button(this).apply {
+            text = "Copy log"
+            setOnClickListener {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("diag", DiagLog.dump(this@MainActivity)))
+                android.widget.Toast.makeText(this@MainActivity, "Log copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        })
+        section.addView(Button(this).apply {
+            text = "Clear log"
+            setOnClickListener { DiagLog.clear(this@MainActivity) }
         })
         return section
     }

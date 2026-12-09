@@ -35,7 +35,7 @@ data class PropertyInfo(
  * Minimal Notion API client.
  * Since version 2025-09-03, databases are queried through "data sources".
  */
-class NotionApi(private val token: String) {
+class NotionApi(private val token: String, private val diag: (String) -> Unit = {}) {
 
     private val client = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
@@ -278,7 +278,15 @@ class NotionApi(private val token: String) {
                 .header("Notion-Version", NOTION_VERSION)
                 .method(method, body?.toString()?.toRequestBody(JSON_MEDIA))
                 .build()
-            client.newCall(request).execute().use { response ->
+            val started = System.currentTimeMillis()
+            val response = try {
+                client.newCall(request).execute()
+            } catch (e: java.io.IOException) {
+                diag("HTTP $method $path FAILED after ${System.currentTimeMillis() - started}ms: ${DiagLog.describe(e)}")
+                throw e
+            }
+            response.use {
+                diag("HTTP $method $path -> ${response.code} in ${System.currentTimeMillis() - started}ms")
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     val msg = runCatching {

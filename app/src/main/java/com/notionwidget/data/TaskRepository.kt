@@ -23,7 +23,7 @@ class TaskRepository(private val context: Context) {
 
     private val cacheFile get() = File(context.filesDir, "tasks.json")
     private val prefs get() = context.getSharedPreferences("notion", Context.MODE_PRIVATE)
-    private val api get() = NotionApi(config.token)
+    private val api get() = NotionApi(config.token) { DiagLog.log(context, it) }
 
     /** Connection settings entered in the app. */
     val config: NotionConfig
@@ -75,6 +75,7 @@ class TaskRepository(private val context: Context) {
             save(WidgetData(views = views, updatedAt = System.currentTimeMillis(), error = null))
             true
         } catch (e: Exception) {
+            DiagLog.log(context, "refresh FAILED: ${DiagLog.describe(e)} | ${DiagLog.snapshot(context)}")
             save(load().copy(error = friendlyError(e)))
             false
         }
@@ -90,6 +91,7 @@ class TaskRepository(private val context: Context) {
             current
         }
         val task = before.views.flatMap { it.tasks }.firstOrNull { it.id == pageId }
+        DiagLog.log(context, "complete start page=${pageId.take(8)} | ${DiagLog.snapshot(context)}")
         try {
             api.markDone(
                 pageId = pageId,
@@ -97,7 +99,9 @@ class TaskRepository(private val context: Context) {
                 statusType = task?.statusType ?: config.statusType,
                 doneValue = config.doneValue,
             )
+            DiagLog.log(context, "complete ok page=${pageId.take(8)}")
         } catch (e: Exception) {
+            DiagLog.log(context, "complete FAILED page=${pageId.take(8)}: ${DiagLog.describe(e)} | ${DiagLog.snapshot(context)}")
             lock.withLock { save(before.copy(error = "Couldn't complete the task: ${friendlyError(e)}")) }
         }
     }
@@ -175,7 +179,7 @@ class TaskRepository(private val context: Context) {
             429 -> "Too many requests, will retry later"
             else -> e.message ?: "Notion error"
         }
-        is java.io.IOException -> "No connection"
+        is java.io.IOException -> "No connection (${e.javaClass.simpleName}: ${e.message})"
         else -> e.message ?: e.javaClass.simpleName
     }
 
