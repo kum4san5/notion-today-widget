@@ -13,15 +13,30 @@ android {
         applicationId = "com.notionwidget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // CIが -PversionCode=<run番号> を渡す。上書き更新には versionCode の増加が必要。
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("versionName") as String?) ?: "1.0"
+    }
+
+    // CIでは固定鍵で署名する（鍵はSecrets→一時ファイル。リポジトリには入れない）。
+    val ciKeystore = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (ciKeystore != null) {
+            create("release") {
+                storeFile = file(ciKeystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "release"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so it can be installed without any extra setup.
-            signingConfig = signingConfigs.getByName("debug")
+            // 鍵が無いローカルではdebug鍵で署名する。
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

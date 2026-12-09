@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "node ~/dev/agent-skills/hooks/cloud-session-start.mjs" }
+        ]
+      }
+    ]
+  }
+}
