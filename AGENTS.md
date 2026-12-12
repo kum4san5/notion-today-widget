@@ -15,6 +15,7 @@
 - ビルドは GitHub Actions。`main` への push と `v*` タグで署名済みAPKを作り、GitHub Releases に置く。
 - 署名鍵とトークンは GitHub Secrets（`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`）に置く。リポジトリ・ログ・チャットに入れない。`*.jks` `*.p12` はコミットしない（.gitignore済み）。
 - 署名鍵は固定。変えると上書き更新できなくなるので、変更は承認を取る。
+- このリポジトリは公開。コミットのメールは GitHub の noreply（`<id>+kum4san5@users.noreply.github.com`、リポジトリのローカル設定）を使い、実メール・トークン・端末情報を入れない。
 - Notionのトークンはアプリの設定画面で端末に入力する。ソースにもAPKにも入れない。
 
 ## 実装の範囲
