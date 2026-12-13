@@ -108,6 +108,43 @@ class NotionApi(private val token: String, private val diag: (String) -> Unit = 
         }
     }
 
+    /** Done tasks dated [since] or later, newest first. */
+    suspend fun queryDone(
+        dataSourceId: String,
+        dateProperty: String,
+        statusProperty: String,
+        statusType: String,
+        doneValue: String,
+        since: LocalDate,
+    ): List<Task> {
+        val body = buildJsonObject {
+            // shortcut: one page of 100 results, so a very long streak is cut off; paginate if that happens.
+            put("page_size", 100)
+            putJsonObject("filter") {
+                putJsonArray("and") {
+                    addJsonObject {
+                        put("property", statusProperty)
+                        putJsonObject(statusType) { put("equals", doneValue) }
+                    }
+                    addJsonObject {
+                        put("property", dateProperty)
+                        putJsonObject("date") { put("on_or_after", since.toString()) }
+                    }
+                }
+            }
+            putJsonArray("sorts") {
+                addJsonObject {
+                    put("property", dateProperty)
+                    put("direction", "descending")
+                }
+            }
+        }
+        val results = call("POST", "/data_sources/$dataSourceId/query", body)["results"] as? JsonArray
+        return results.orEmpty().mapNotNull {
+            parseTask(it.obj(), dateProperty, statusProperty, emptyList(), emptyMap())
+        }
+    }
+
     /**
      * The API only returns relation IDs, so we fetch the title of each related page
      * (once per ID, stored in [cache]). If one fails (e.g. the integration has no access
@@ -238,8 +275,13 @@ class NotionApi(private val token: String, private val diag: (String) -> Unit = 
             statusType = statusType,
             extras = extraProperties.map { propertyText(props[it].obj(), relationTitles) },
             extraColors = extraProperties.map { propertyColor(props[it].obj()) },
+            minutes = numberOf(props["目安分"].obj()),
+            carried = numberOf(props["持ち越し日数"].obj()),
         )
     }
+
+    private fun numberOf(prop: JsonObject?): Int? =
+        (prop?.get("number") as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
 
     /** Option color for select/status (or the first one for multi-select). */
     private fun propertyColor(prop: JsonObject?): String? {

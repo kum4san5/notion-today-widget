@@ -2,22 +2,30 @@ package com.notionwidget.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
+import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
@@ -40,22 +48,21 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.notionwidget.AddTaskActivity
 import com.notionwidget.data.AppJson
-import com.notionwidget.data.Task
 import com.notionwidget.data.RefreshWorker
+import com.notionwidget.data.Task
 import com.notionwidget.data.TaskRepository
 import com.notionwidget.data.WidgetData
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class TasksWidget : GlanceAppWidget() {
 
@@ -72,15 +79,12 @@ class TasksWidget : GlanceAppWidget() {
         provideContent {
             val state = currentState<Preferences>()
             val data = state[DataKey]?.let { runCatching { AppJson.decodeFromString<WidgetData>(it) }.getOrNull() }
-            val selected = (state[ViewKey] ?: 0).coerceIn(0, ((data?.views?.size ?: 1) - 1).coerceAtLeast(0))
-            GlanceTheme { Content(data, selected) }
+            GlanceTheme { Content(data) }
         }
     }
 
     companion object {
         val DataKey = stringPreferencesKey("widget_data")
-        /** Selected view; each widget instance has its own. */
-        val ViewKey = intPreferencesKey("view_index")
 
         suspend fun pushToAll(context: Context, raw: String) {
             val manager = GlanceAppWidgetManager(context)
@@ -92,132 +96,86 @@ class TasksWidget : GlanceAppWidget() {
     }
 }
 
-private val Red = ColorProvider(Color(0xFFD93025))
-private val Orange = ColorProvider(Color(0xFFE37400))
-private val Transparent = ColorProvider(Color.Transparent)
+// D design: translucent panel over the wallpaper, progress ring + streak on the left, today's tasks on the right.
+private val Panel = ColorProvider(Color(0x730A1413))
+private val White = ColorProvider(Color.White)
+private val Faded = ColorProvider(Color(0xFFC3D3CF))
+private val Accent = ColorProvider(Color(0xFFFB923C))
+private val AccentSoft = ColorProvider(Color(0xFFFED7AA))
 
 @Composable
-private fun Content(data: WidgetData?, selected: Int) {
-    val view = data?.views?.getOrNull(selected)
-    val tasks = view?.tasks.orEmpty()
-    Column(
+private fun Content(data: WidgetData?) {
+    val pending = data?.views?.firstOrNull()?.tasks.orEmpty()
+    val done = data?.doneToday.orEmpty()
+    Row(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.widgetBackground)
-            .cornerRadius(20.dp)
+            .background(Panel)
+            .cornerRadius(22.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Header(data, selected)
-        data?.error?.let {
-            Text(
-                text = it,
-                maxLines = 2,
-                style = TextStyle(color = GlanceTheme.colors.error, fontSize = 12.sp),
-                modifier = GlanceModifier.padding(top = 4.dp),
-            )
-        }
-        Spacer(GlanceModifier.height(6.dp))
-        when {
-            data == null -> Message("Loading…")
-            tasks.isEmpty() && data.error == null -> Message("Nothing pending 🎉")
-            else -> LazyColumn(GlanceModifier.fillMaxSize()) {
-                items(tasks, itemId = { it.id.hashCode().toLong() }) { task -> TaskRow(task) }
-            }
-        }
-    }
-}
-
-private fun countSuffix(n: Int) = if (n > 0) " · $n" else ""
-
-@Composable
-private fun Header(data: WidgetData?, selected: Int) {
-    val views = data?.views.orEmpty()
-    Row(
-        modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (views.size > 1) {
-            // Tabs: the selected one is highlighted; tapping another switches view.
-            Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                views.forEachIndexed { i, view ->
-                    val isSelected = i == selected
-                    Text(
-                        text = view.name + countSuffix(view.tasks.size),
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = if (isSelected) GlanceTheme.colors.onSecondaryContainer
-                            else GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 14.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        modifier = GlanceModifier
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .cornerRadius(12.dp)
-                            // Always set a background (transparent if not selected): widget views are
-                            // reused and otherwise the previous tab stayed highlighted.
-                            .background(if (isSelected) GlanceTheme.colors.secondaryContainer else Transparent)
-                            .clickable(
-                                actionRunCallback<SelectViewAction>(actionParametersOf(SelectViewAction.IndexKey to i))
-                            ),
-                    )
-                    if (i < views.lastIndex) Spacer(GlanceModifier.width(4.dp))
+        Column(modifier = GlanceModifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                provider = ImageProvider(ringBitmap(LocalContext.current, done.size, done.size + pending.size)),
+                contentDescription = "今日の進み ${done.size + pending.size}件中${done.size}件",
+                modifier = GlanceModifier.size(76.dp),
+            )
+            val streak = data?.streak ?: 0
+            if (streak > 0) {
+                Spacer(GlanceModifier.height(6.dp))
+                Text("連続 ${streak}日", style = TextStyle(color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+            }
+        }
+        Spacer(GlanceModifier.width(14.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "今日の3つ",
+                    style = TextStyle(color = White, fontSize = 20.sp, fontWeight = FontWeight.Medium),
+                    modifier = GlanceModifier.defaultWeight(),
+                )
+                Text(
+                    "+",
+                    style = TextStyle(color = Faded, fontSize = 22.sp),
+                    modifier = GlanceModifier.padding(horizontal = 8.dp)
+                        .clickable(actionStartActivity<AddTaskActivity>()),
+                )
+                Text(
+                    "↻",
+                    style = TextStyle(color = Faded, fontSize = 20.sp),
+                    modifier = GlanceModifier.padding(horizontal = 6.dp)
+                        .clickable(actionRunCallback<RefreshAction>()),
+                )
+            }
+            data?.error?.let {
+                Text(it, maxLines = 2, style = TextStyle(color = AccentSoft, fontSize = 11.sp))
+            }
+            when {
+                data == null -> Message("読み込み中…")
+                pending.isEmpty() && done.isEmpty() -> Message("今日の分はまだありません")
+                else -> LazyColumn(GlanceModifier.fillMaxSize()) {
+                    items(pending, itemId = { it.id.hashCode().toLong() }) { TaskRow(it, done = false) }
+                    items(done, itemId = { it.id.hashCode().toLong() }) { TaskRow(it, done = true) }
                 }
             }
-        } else {
-            Text(
-                text = (views.firstOrNull()?.name?.ifBlank { null } ?: "Tasks") +
-                    countSuffix(views.firstOrNull()?.tasks?.size ?: 0),
-                style = TextStyle(
-                    color = GlanceTheme.colors.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                modifier = GlanceModifier.defaultWeight(),
-            )
         }
-        if (data != null && data.updatedAt > 0) {
-            Text(
-                text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(data.updatedAt)),
-                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
-            )
-        }
-        Text(
-            text = "+",
-            style = TextStyle(
-                color = GlanceTheme.colors.primary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            modifier = GlanceModifier
-                .padding(start = 10.dp)
-                .clickable(actionStartActivity<AddTaskActivity>()),
-        )
-        Text(
-            text = "↻",
-            style = TextStyle(
-                color = GlanceTheme.colors.primary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            modifier = GlanceModifier
-                .padding(start = 10.dp, end = 2.dp)
-                .clickable(actionRunCallback<RefreshAction>()),
-        )
     }
 }
 
 @Composable
-private fun TaskRow(task: Task) {
-    val label = dateLabel(task.date, task.endDate)
+private fun TaskRow(task: Task, done: Boolean) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CheckBox(
-            checked = false,
-            onCheckedChange = actionRunCallback<CompleteTaskAction>(
+            checked = done,
+            // Done tasks can't be unchecked from the widget.
+            onCheckedChange = if (done) null else actionRunCallback<CompleteTaskAction>(
                 actionParametersOf(CompleteTaskAction.PageIdKey to task.id)
             ),
+            colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = White),
         )
         Spacer(GlanceModifier.width(4.dp))
         Column(
@@ -228,61 +186,56 @@ private fun TaskRow(task: Task) {
             Text(
                 text = task.title,
                 maxLines = 2,
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp),
+                style = TextStyle(
+                    color = if (done) Faded else White,
+                    fontSize = 15.sp,
+                    fontWeight = if (done) FontWeight.Normal else FontWeight.Medium,
+                    textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                ),
             )
-            // Glance limits a Row to 10 children, so at most 4 extras.
-            val extras = task.extras.mapIndexedNotNull { i, text ->
-                text.takeIf { it.isNotBlank() }?.let { it to tagColors(task.extraColors.getOrNull(i)) }
-            }.take(TaskRepository.MAX_EXTRA_PROPERTIES)
-            if (label != null || extras.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (label != null) {
-                        Text(
-                            text = label.text,
-                            style = TextStyle(
-                                color = when {
-                                    label.overdue -> Red
-                                    label.today -> Orange
-                                    else -> GlanceTheme.colors.onSurfaceVariant
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = if (label.overdue || label.today) FontWeight.Medium else FontWeight.Normal,
-                            ),
-                        )
-                    }
-                    extras.forEachIndexed { i, (text, colors) ->
-                        if (label != null || i > 0) Spacer(GlanceModifier.width(6.dp))
-                        if (colors != null) {
-                            // Tag with the option's Notion colors.
-                            Text(
-                                text = text,
-                                maxLines = 1,
-                                style = TextStyle(color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                                modifier = GlanceModifier
-                                    .background(colors.background)
-                                    .cornerRadius(4.dp)
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                        } else {
-                            Text(
-                                text = text,
-                                maxLines = 1,
-                                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
-                                // Same reason as the tabs: don't inherit a tag's background.
-                                modifier = GlanceModifier.background(Transparent),
-                            )
-                        }
-                    }
-                }
+            val detail = listOfNotNull(
+                task.minutes?.let { "${it}分" },
+                task.carried?.takeIf { it > 0 && !done }?.let { "持ち越し${it}日目" },
+            ).joinToString(" ・ ")
+            if (detail.isNotEmpty()) {
+                Text(detail, style = TextStyle(color = if (done) Faded else AccentSoft, fontSize = 11.sp))
             }
         }
     }
 }
 
+/** Glance has no progress ring with a custom stroke, so it is drawn into an image. */
+private fun ringBitmap(context: Context, done: Int, total: Int): Bitmap {
+    val px = (76 * context.resources.displayMetrics.density).toInt()
+    val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val stroke = px * 7f / 76f
+    val oval = RectF(stroke / 2, stroke / 2, px - stroke / 2, px - stroke / 2)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = stroke
+        color = 0x38FFFFFF
+    }
+    canvas.drawArc(oval, 0f, 360f, false, paint)
+    if (done > 0) {
+        paint.color = 0xFFFB923C.toInt()
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawArc(oval, -90f, 360f * done / total, false, paint)
+    }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = px * 18f / 76f
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    canvas.drawText("$done/$total", px / 2f, px / 2f - (text.ascent() + text.descent()) / 2, text)
+    return bitmap
+}
+
 @Composable
 private fun Message(text: String) {
     Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))
+        Text(text, style = TextStyle(color = Faded, fontSize = 13.sp))
     }
 }
 
@@ -294,18 +247,6 @@ class CompleteTaskAction : ActionCallback {
 
     companion object {
         val PageIdKey = ActionParameters.Key<String>("pageId")
-    }
-}
-
-class SelectViewAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val index = parameters[IndexKey] ?: return
-        updateAppWidgetState(context, glanceId) { it[TasksWidget.ViewKey] = index }
-        TasksWidget().update(context, glanceId)
-    }
-
-    companion object {
-        val IndexKey = ActionParameters.Key<Int>("viewIndex")
     }
 }
 

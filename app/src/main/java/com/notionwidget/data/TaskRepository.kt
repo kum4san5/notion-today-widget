@@ -55,7 +55,7 @@ class TaskRepository(private val context: Context) {
             val dataSourceId = dataSourceId()
             // Shared across views so the same related page isn't fetched twice.
             val titleCache = mutableMapOf<String, String?>()
-            val views = viewFilters(config.dateProperty).map { (name, filter) ->
+            val views = viewFilters(config.dateProperty).take(1).map { (name, filter) ->
                 val settings = viewSettings(name)
                 TaskView(
                     name = name,
@@ -72,7 +72,21 @@ class TaskRepository(private val context: Context) {
                     ),
                 )
             }
-            save(WidgetData(views = views, updatedAt = System.currentTimeMillis(), error = null))
+            val today = LocalDate.now()
+            val done = api.queryDone(
+                dataSourceId, config.dateProperty, config.statusProperty, config.statusType,
+                config.doneValue, since = today.minusDays(60),
+            )
+            val dayOf = { task: Task -> runCatching { LocalDate.parse(task.date.orEmpty().take(10)) }.getOrNull() }
+            save(
+                WidgetData(
+                    views = views,
+                    updatedAt = System.currentTimeMillis(),
+                    error = null,
+                    doneToday = done.filter { dayOf(it) == today },
+                    streak = streakDays(done.mapNotNull(dayOf).toSet(), today),
+                )
+            )
             true
         } catch (e: Exception) {
             DiagLog.log(context, "refresh FAILED: ${DiagLog.describe(e)} | ${DiagLog.snapshot(context)}")
@@ -87,7 +101,8 @@ class TaskRepository(private val context: Context) {
             val current = load()
             // A task can be in several views: remove it from all of them.
             val views = current.views.map { v -> v.copy(tasks = v.tasks.filterNot { it.id == pageId }) }
-            save(current.copy(views = views, error = null))
+            val done = current.views.flatMap { it.tasks }.firstOrNull { it.id == pageId }
+            save(current.copy(views = views, error = null, doneToday = current.doneToday + listOfNotNull(done)))
             current
         }
         val task = before.views.flatMap { it.tasks }.firstOrNull { it.id == pageId }

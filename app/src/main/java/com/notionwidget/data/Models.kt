@@ -19,6 +19,9 @@ data class Task(
     val extras: List<String> = emptyList(),
     /** Notion color ("red", "blue"…) of each value in [extras]; null if none. */
     val extraColors: List<String?> = emptyList(),
+    /** "目安分" and "持ち越し日数" number properties, if the database has them. */
+    val minutes: Int? = null,
+    val carried: Int? = null,
 )
 
 @Serializable
@@ -63,6 +66,9 @@ data class WidgetData(
     val views: List<TaskView> = emptyList(),
     val updatedAt: Long = 0L,
     val error: String? = null,
+    /** Tasks dated today that are already done (shown struck through). */
+    val doneToday: List<Task> = emptyList(),
+    val streak: Int = 0,
 )
 
 val AppJson = Json {
