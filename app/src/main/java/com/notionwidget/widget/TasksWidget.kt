@@ -20,6 +20,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -28,6 +29,7 @@ import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -42,6 +44,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -65,6 +68,9 @@ import com.notionwidget.data.TaskRepository
 import com.notionwidget.data.WidgetData
 
 class TasksWidget : GlanceAppWidget() {
+
+    /** Recompose on resize so text and ring can grow on large placements. */
+    override val sizeMode = SizeMode.Exact
 
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
@@ -96,8 +102,8 @@ class TasksWidget : GlanceAppWidget() {
     }
 }
 
-// D design: translucent panel over the wallpaper, progress ring + streak on the left, today's tasks on the right.
-private val Panel = ColorProvider(Color(0x730A1413))
+// D design: night scenery, translucent panel over the wallpaper, progress ring + streak on the left, today's tasks on the right.
+private val Panel = ColorProvider(Color(0x400A1413))
 private val White = ColorProvider(Color.White)
 private val Faded = ColorProvider(Color(0xFFC3D3CF))
 private val Accent = ColorProvider(Color(0xFFFB923C))
@@ -107,24 +113,44 @@ private val AccentSoft = ColorProvider(Color(0xFFFED7AA))
 private fun Content(data: WidgetData?) {
     val pending = data?.views?.firstOrNull()?.tasks.orEmpty()
     val done = data?.doneToday.orEmpty()
+    val size = LocalSize.current
+    val context = LocalContext.current
+    // Large placements (tablet) get bigger text and ring.
+    val scale = if (size.width >= 480.dp && size.height >= 280.dp) 1.3f else 1f
+    val total = done.size + pending.size
+    // Flat shapes, so 1.5x is sharp enough and keeps the RemoteViews bitmap small.
+    val density = context.resources.displayMetrics.density.coerceAtMost(1.5f)
+    val scenery = sceneryBitmap(
+        (size.width.value * density).toInt().coerceAtLeast(1),
+        (size.height.value * density).toInt().coerceAtLeast(1),
+        progress = if (total == 0) 0f else done.size.toFloat() / total,
+    )
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(Panel)
+            .background(ImageProvider(scenery), ContentScale.Crop)
             .cornerRadius(22.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = GlanceModifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Row(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(Panel)
+            .cornerRadius(18.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = GlanceModifier.width((84 * scale).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
-                provider = ImageProvider(ringBitmap(LocalContext.current, done.size, done.size + pending.size)),
-                contentDescription = "今日の進み ${done.size + pending.size}件中${done.size}件",
-                modifier = GlanceModifier.size(76.dp),
+                provider = ImageProvider(ringBitmap(context, done.size, total, (76 * scale).toInt())),
+                contentDescription = "今日の進み ${total}件中${done.size}件",
+                modifier = GlanceModifier.size((76 * scale).dp),
             )
             val streak = data?.streak ?: 0
             if (streak > 0) {
                 Spacer(GlanceModifier.height(6.dp))
-                Text("連続 ${streak}日", style = TextStyle(color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                Text("連続 ${streak}日", style = TextStyle(color = AccentSoft, fontSize = (12 * scale).sp, fontWeight = FontWeight.Bold))
             }
         }
         Spacer(GlanceModifier.width(14.dp))
@@ -132,7 +158,7 @@ private fun Content(data: WidgetData?) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "今日の3つ",
-                    style = TextStyle(color = White, fontSize = 20.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = White, fontSize = (20 * scale).sp, fontWeight = FontWeight.Medium),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Text(
@@ -155,16 +181,17 @@ private fun Content(data: WidgetData?) {
                 data == null -> Message("読み込み中…")
                 pending.isEmpty() && done.isEmpty() -> Message("今日の分はまだありません")
                 else -> LazyColumn(GlanceModifier.fillMaxSize()) {
-                    items(pending, itemId = { it.id.hashCode().toLong() }) { TaskRow(it, done = false) }
-                    items(done, itemId = { it.id.hashCode().toLong() }) { TaskRow(it, done = true) }
+                    items(pending, itemId = { it.id.hashCode().toLong() }) { TaskRow(it, done = false, scale) }
+                    items(done, itemId = { it.id.hashCode().toLong() }) { TaskRow(it, done = true, scale) }
                 }
             }
         }
+      }
     }
 }
 
 @Composable
-private fun TaskRow(task: Task, done: Boolean) {
+private fun TaskRow(task: Task, done: Boolean, scale: Float) {
     Row(
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -188,7 +215,7 @@ private fun TaskRow(task: Task, done: Boolean) {
                 maxLines = 2,
                 style = TextStyle(
                     color = if (done) Faded else White,
-                    fontSize = 15.sp,
+                    fontSize = (15 * scale).sp,
                     fontWeight = if (done) FontWeight.Normal else FontWeight.Medium,
                     textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
                 ),
@@ -198,15 +225,15 @@ private fun TaskRow(task: Task, done: Boolean) {
                 task.carried?.takeIf { it > 0 && !done }?.let { "持ち越し${it}日目" },
             ).joinToString(" ・ ")
             if (detail.isNotEmpty()) {
-                Text(detail, style = TextStyle(color = if (done) Faded else AccentSoft, fontSize = 11.sp))
+                Text(detail, style = TextStyle(color = if (done) Faded else AccentSoft, fontSize = (11 * scale).sp))
             }
         }
     }
 }
 
 /** Glance has no progress ring with a custom stroke, so it is drawn into an image. */
-private fun ringBitmap(context: Context, done: Int, total: Int): Bitmap {
-    val px = (76 * context.resources.displayMetrics.density).toInt()
+private fun ringBitmap(context: Context, done: Int, total: Int, sizeDp: Int): Bitmap {
+    val px = (sizeDp * context.resources.displayMetrics.density).toInt()
     val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val stroke = px * 7f / 76f
