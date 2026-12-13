@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle # Maven Central rate-limits (429) repeated downloads
 
       - name: Restore signing key
         env:
