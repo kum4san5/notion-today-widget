@@ -50,6 +50,7 @@ import androidx.glance.unit.ColorProvider
 import com.notionwidget.AddTaskActivity
 import com.notionwidget.data.AppJson
 import com.notionwidget.data.Task
+import com.notionwidget.data.RefreshWorker
 import com.notionwidget.data.TaskRepository
 import com.notionwidget.data.WidgetData
 import java.text.SimpleDateFormat
@@ -310,6 +311,6 @@ class SelectViewAction : ActionCallback {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        TaskRepository(context).refresh()
+        RefreshWorker.refreshNow(context)
     }
 }

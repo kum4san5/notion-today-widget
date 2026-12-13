@@ -43,6 +43,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun refreshNow(context: Context) {
             val request = OneTimeWorkRequestBuilder<RefreshWorker>()
                 .setConstraints(network)
+                .expeditedIfSupported()
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request)

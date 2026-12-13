@@ -81,7 +81,7 @@ class TaskRepository(private val context: Context) {
         }
     }
 
-    /** Marks a task as done. Removes it from the widget immediately and reverts on failure. */
+    /** Removes the task from the widget immediately; [CompleteWorker] tells Notion. */
     suspend fun complete(pageId: String) {
         val before = lock.withLock {
             val current = load()
@@ -91,19 +91,27 @@ class TaskRepository(private val context: Context) {
             current
         }
         val task = before.views.flatMap { it.tasks }.firstOrNull { it.id == pageId }
-        DiagLog.log(context, "complete start page=${pageId.take(8)} | ${DiagLog.snapshot(context)}")
+        DiagLog.log(context, "complete queued page=${pageId.take(8)} | ${DiagLog.snapshot(context)}")
+        CompleteWorker.enqueue(context, pageId, task?.statusType ?: config.statusType)
+    }
+
+    /** Returns false if the caller should retry later. On giving up, the task comes back with an error. */
+    suspend fun sendDone(pageId: String, statusType: String, lastAttempt: Boolean): Boolean {
         try {
             api.markDone(
                 pageId = pageId,
                 statusProperty = config.statusProperty,
-                statusType = task?.statusType ?: config.statusType,
+                statusType = statusType,
                 doneValue = config.doneValue,
             )
             DiagLog.log(context, "complete ok page=${pageId.take(8)}")
         } catch (e: Exception) {
-            DiagLog.log(context, "complete FAILED page=${pageId.take(8)}: ${DiagLog.describe(e)} | ${DiagLog.snapshot(context)}")
-            lock.withLock { save(before.copy(error = "Couldn't complete the task: ${friendlyError(e)}")) }
+            DiagLog.log(context, "complete FAILED page=${pageId.take(8)} last=$lastAttempt: ${DiagLog.describe(e)} | ${DiagLog.snapshot(context)}")
+            if (e is java.io.IOException && !lastAttempt) return false
+            refresh()
+            lock.withLock { save(load().copy(error = "Couldn't complete the task: ${friendlyError(e)}")) }
         }
+        return true
     }
 
     /**
