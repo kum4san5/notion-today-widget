@@ -7,8 +7,8 @@
 - 現在地：署名付きAPKが `latest` に公開済み。端末（SM-X620 / Android 17）で診断ログ取得済み。完了ボタンと↻を優先ジョブ（WorkManager expedited）に変更。
 - 決定と承認範囲：pushは承認済み。鍵の変更は要承認。Notionトークンは扱わない（端末の設定画面に入力）。
 - 原因（2026-12-13ログ）：省電力中、裏で動くウィジェット操作の通信が遮断され UnknownHostException。
-- 検証：Actionsのビルドのみ。省電力ONでの完了は端末で未確認。自動テストは無し。
-- 次の行動：①省電力ONのまま完了を確認しCopy logを共有 ②旧SHA経由の旧メール露出をGitHubサポートに依頼するか判断 ③見た目（D案）は別依頼。
+- 検証（2026-12-13）：端末でNotion側が「完了」になったことをスクリーンショットで確認（省電力アイコンあり）。ログでの裏付けと再試行・オフライン時は未確認。自動テストは無し。
+- 次の行動：①旧SHA経由の旧メール露出をGitHubサポートに依頼するか判断 ②見た目（D案）は別依頼。
 - 阻害要因：なし。
 - 参照：[AGENTS.md](AGENTS.md)／[build.yml](.github/workflows/build.yml)／元：https://github.com/IsaacLP/notion-tasks-widget
 
