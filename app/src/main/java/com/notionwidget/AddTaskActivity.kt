@@ -26,7 +26,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Small dialog-themed window for creating a task from the widget's "+" button. */
+/** Small dialog-themed window for creating a task, opened from the memo window. */
 class AddTaskActivity : Activity() {
 
     private val scope = MainScope()
