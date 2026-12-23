@@ -232,6 +232,47 @@ class NotionApi(private val token: String, private val diag: (String) -> Unit = 
         return call("POST", "/pages", body)["url"].str()
     }
 
+    /** ID of the data source titled exactly [title], or null if the integration can't see one. */
+    suspend fun findDataSource(title: String): String? {
+        val body = buildJsonObject {
+            put("query", title)
+            putJsonObject("filter") {
+                put("property", "object")
+                put("value", "data_source")
+            }
+        }
+        val results = call("POST", "/search", body)["results"] as? JsonArray
+        return results.orEmpty().mapNotNull { it.obj() }
+            .firstOrNull { plainText(it["title"]) == title }?.get("id").str()
+    }
+
+    /** Adds a one-line memo to the Inbox; [forClaude] ticks its "Claudeへ" checkbox. */
+    suspend fun createMemo(dataSourceId: String, text: String, forClaude: Boolean) {
+        val props = schema(dataSourceId)
+        val titleProperty = props.firstOrNull { it.type == "title" }?.name
+            ?: throw NotionException(0, "The database has no title property")
+        val body = buildJsonObject {
+            putJsonObject("parent") {
+                put("type", "data_source_id")
+                put("data_source_id", dataSourceId)
+            }
+            putJsonObject("properties") {
+                putJsonObject(titleProperty) {
+                    putJsonArray("title") {
+                        addJsonObject { putJsonObject("text") { put("content", text) } }
+                    }
+                }
+                if (props.any { it.name == FOR_CLAUDE && it.type == "checkbox" }) {
+                    putJsonObject(FOR_CLAUDE) { put("checkbox", forClaude) }
+                }
+            }
+        }
+        call("POST", "/pages", body)
+    }
+
+    private fun plainText(value: JsonElement?): String =
+        (value as? JsonArray)?.joinToString("") { it.obj()?.get("plain_text").str().orEmpty() }.orEmpty()
+
     /** Sets the page's status to [doneValue]. */
     suspend fun markDone(pageId: String, statusProperty: String, statusType: String, doneValue: String) {
         val body = buildJsonObject {
@@ -277,6 +318,7 @@ class NotionApi(private val token: String, private val diag: (String) -> Unit = 
             extraColors = extraProperties.map { propertyColor(props[it].obj()) },
             minutes = numberOf(props["目安分"].obj()),
             carried = numberOf(props["持ち越し日数"].obj()),
+            startUrl = webUrlOrNull(props["始める"].obj()?.get("url").str()),
         )
     }
 
@@ -342,6 +384,7 @@ class NotionApi(private val token: String, private val diag: (String) -> Unit = 
 
     companion object {
         const val NOTION_VERSION = "2025-09-03"
+        private const val FOR_CLAUDE = "Claudeへ"
         /** Types propertyText() understands. */
         val DISPLAYABLE_TYPES = setOf(
             "select", "status", "multi_select", "rich_text", "number", "url", "email", "phone_number", "relation",
@@ -354,6 +397,10 @@ class NotionApi(private val token: String, private val diag: (String) -> Unit = 
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }
+
+/** Only web links are opened from the widget; anything else in the property is ignored. */
+internal fun webUrlOrNull(value: String?): String? =
+    value?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
 
 private val DATE_PLACEHOLDER = Regex("""\{today([+-]\d+)?\}""")
 

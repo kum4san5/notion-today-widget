@@ -146,6 +146,29 @@ class TaskRepository(private val context: Context) {
             Result.failure(Exception(friendlyError(e)))
         }
 
+    /** Sends a memo to the Inbox database. The failure message is ready to show to the user. */
+    suspend fun addMemo(text: String, forClaude: Boolean): Result<Unit> =
+        try {
+            val key = "inbox_for_${config.databaseId}"
+            val inbox = prefs.getString(key, null)
+                ?: api.findDataSource(INBOX_TITLE)?.also { prefs.edit().putString(key, it).apply() }
+            if (inbox == null) {
+                Result.failure(Exception(INBOX_NOT_SHARED))
+            } else {
+                try {
+                    api.createMemo(inbox, text, forClaude)
+                    Result.success(Unit)
+                } catch (e: NotionException) {
+                    // Moved or no longer shared: look it up again next time.
+                    if (e.code == 404) prefs.edit().remove(key).apply()
+                    throw e
+                }
+            }
+        } catch (e: Exception) {
+            DiagLog.log(context, "memo FAILED: ${DiagLog.describe(e)}")
+            Result.failure(Exception(if ((e as? NotionException)?.code == 404) INBOX_NOT_SHARED else friendlyError(e)))
+        }
+
     /** Select properties and their options, for the new-task form. */
     suspend fun selectOptions(): Result<List<Pair<String, List<String>>>> =
         try {
@@ -209,6 +232,9 @@ class TaskRepository(private val context: Context) {
     companion object {
         private val lock = Mutex()
         private const val CONFIG_KEY = "config"
+        private const val INBOX_TITLE = "Inbox"
+        private const val INBOX_NOT_SHARED =
+            "Inboxが見つかりません。Notionで Inbox を開き、右上の ••• → 接続 から、このウィジェットと同じ接続を追加してください。"
         private val VIEW_NAMES = listOf("Today", "Up next")
         /** Maximum that fits in a widget row (Glance limits a Row's children). */
         const val MAX_EXTRA_PROPERTIES = 4

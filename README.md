@@ -10,8 +10,9 @@ Home-screen widget that shows the **pending** tasks from a Notion database and l
   (e.g. the project).
 - The checkbox **completes the task** (status → done).
 - Changes show up instantly; if Notion fails, they're reverted and the error is shown.
-- **+** button to create a task (title, date and select properties such as tag or priority) without
-  opening Notion; "Add & open" opens it in Notion afterwards to fill in the rest.
+- **始める** button on each task that has a URL in the `始める` property: opens that app or page directly.
+- **メモ** button: one line straight into the database titled `Inbox` (connect the integration to it too).
+  Its "タスクを追加" button opens the new-task form (title, date and select properties).
 - Tapping a title opens the page in Notion. ↻ refreshes; it also refreshes on its own every 30 min.
 - Everything is set up in the app: no API keys in the source code or the APK.
 
@@ -88,7 +89,8 @@ use `date_end` instead of `date` and the app checks it itself (`data/ClientFilte
 
 ```
 MainActivity.kt          settings screen: Notion connection + per-view settings (no Compose)
-AddTaskActivity.kt       new-task form (the widget's + button)
+MemoActivity.kt          one-line memo to the Inbox (the widget's メモ button)
+AddTaskActivity.kt       new-task form (opened from the memo window)
 data/NotionApi.kt        REST calls: data source query, schema, relation titles, PATCH
 data/ClientFilter.kt     local evaluation of date_end filters
 data/TaskRepository.kt   settings, disk cache, view filters; pushes data to the widgets

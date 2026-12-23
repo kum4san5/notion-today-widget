@@ -19,7 +19,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Opened from the widget's "+"; own task affinity so it doesn't bring the main app forward. -->
+        <!-- Opened from the widget's "メモ"; own task affinity so it doesn't bring the main app forward. -->
+        <activity
+            android:name=".MemoActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/AddTaskTheme"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <!-- Opened from the memo window. -->
         <activity
             android:name=".AddTaskActivity"
             android:exported="false"

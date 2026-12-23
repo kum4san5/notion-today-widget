@@ -22,6 +22,8 @@ data class Task(
     /** "目安分" and "持ち越し日数" number properties, if the database has them. */
     val minutes: Int? = null,
     val carried: Int? = null,
+    /** "始める" URL property: where the widget's start button goes. */
+    val startUrl: String? = null,
 )
 
 @Serializable

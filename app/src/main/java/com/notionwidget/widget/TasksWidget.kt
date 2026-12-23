@@ -60,7 +60,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.notionwidget.AddTaskActivity
+import com.notionwidget.MemoActivity
 import com.notionwidget.data.AppJson
 import com.notionwidget.data.RefreshWorker
 import com.notionwidget.data.Task
@@ -107,6 +107,8 @@ private val Panel = ColorProvider(Color(0x400A1413))
 private val White = ColorProvider(Color.White)
 private val Faded = ColorProvider(Color(0xFFC3D3CF))
 private val Accent = ColorProvider(Color(0xFFFB923C))
+private val OnAccent = ColorProvider(Color(0xFF2A1503))
+private val PillQuiet = ColorProvider(Color(0x33FFFFFF))
 private val AccentSoft = ColorProvider(Color(0xFFFED7AA))
 
 @Composable
@@ -161,12 +163,8 @@ private fun Content(data: WidgetData?) {
                     style = TextStyle(color = White, fontSize = (20 * scale).sp, fontWeight = FontWeight.Medium),
                     modifier = GlanceModifier.defaultWeight(),
                 )
-                Text(
-                    "+",
-                    style = TextStyle(color = Faded, fontSize = 22.sp),
-                    modifier = GlanceModifier.padding(horizontal = 8.dp)
-                        .clickable(actionStartActivity<AddTaskActivity>()),
-                )
+                Pill("メモ", PillQuiet, White, scale, GlanceModifier.clickable(actionStartActivity<MemoActivity>()))
+                Spacer(GlanceModifier.width(4.dp))
                 Text(
                     "↻",
                     style = TextStyle(color = Faded, fontSize = 20.sp),
@@ -228,6 +226,27 @@ private fun TaskRow(task: Task, done: Boolean, scale: Float) {
                 Text(detail, style = TextStyle(color = if (done) Faded else AccentSoft, fontSize = (11 * scale).sp))
             }
         }
+        // Straight to where the task is done, without going through Notion.
+        task.startUrl?.takeIf { !done }?.let { url ->
+            Spacer(GlanceModifier.width(8.dp))
+            Pill(
+                "始める", Accent, OnAccent, scale,
+                GlanceModifier.clickable(actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))),
+            )
+        }
+    }
+}
+
+/** Rounded text button. The tap area is taller than the visible pill, for thumbs. */
+@Composable
+private fun Pill(text: String, fill: ColorProvider, ink: ColorProvider, scale: Float, tap: GlanceModifier) {
+    Box(modifier = tap.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            maxLines = 1,
+            style = TextStyle(color = ink, fontSize = (13 * scale).sp, fontWeight = FontWeight.Bold),
+            modifier = GlanceModifier.background(fill).cornerRadius(16.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
 }
 
